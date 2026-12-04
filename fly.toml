@@ -1,0 +1,19 @@
+# muxl-iroh-gateway: Round C of Raku's mixed-sources lab (claude/muxl-mixed-sources-notes.md, MX20 to MX27).
+# Fetches Doodle-Oop's pieces over iroh from the owner's computer (sendme), keeps them in memory, hands them to Raku
+# over HTTPS. The ticket is a secret: fly secrets set SENDME_TICKET=…  Stops when idle (the copies go with it).
+
+app = 'muxl-iroh-gateway'
+primary_region = 'sjc'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1

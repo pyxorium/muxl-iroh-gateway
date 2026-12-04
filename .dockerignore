@@ -1,0 +1,5 @@
+target
+.git
+commit-*.txt
+README.md
+tests

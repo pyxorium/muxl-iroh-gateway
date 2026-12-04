@@ -1,42 +1,87 @@
 # muxl-iroh-gateway
 
-Round C of Raku's mixed-sources lab (`claude/muxl-mixed-sources-notes.md`, MX20 to MX27). A small Fly app that hands Raku the pieces of one MUXL video ("Doodle-Oop") over HTTPS, exactly as muxl-pieces-lab does, but **holds none of its own**: on the first ask for a piece it fetches it **over iroh, by its BLAKE3 hash, from the owner's computer** (`sendme send` on Doodle-Oop's media folder), checks it against the sha-256 CID Raku asked for, keeps it in memory and hands it on. Raku checks every piece again before Clips sees it, so trust doesn't move.
+The BLAKE3 round of Raku's mixed-sources lab (`claude/muxl-blake3-round-notes.md`, B1 to B6), after Round C
+(`claude/muxl-mixed-sources-notes.md`, MX20 to MX28). A small Fly app that hands Raku the pieces of a MUXL video over
+HTTPS, exactly as muxl-pieces-lab does, but **holds none of its own**: on the first ask for a piece it fetches it
+**over iroh, by its BLAKE3 hash, from one holder** (`sendme` on the owner's computer), checks it against the sha-256
+CID Raku asked for, keeps it in memory and hands it on. Raku checks every piece again before Clips sees it, so trust
+doesn't move.
 
 Lab only: turned on in Raku with `#lab-pieces=iroh` (`#lab-pieces=off` turns it off). It can be stopped or deleted after the test without touching anything live.
 
+## What it's told (0.2.0)
+
+- `RECORDS`: the video records to serve, as `at://` addresses (commas or spaces between them). Doodle-Oop for now:
+  `at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.video.track/3n3l4rodhakw5`.
+- `HOLDER`: who holds the pieces: the ticket `sendme send` prints, or just its node id. Only the holder is taken from a
+  ticket (its node id, and any addresses in it); the folder it names doesn't matter. With `IROH_SECRET` kept the
+  same, the node id never changes, so this is set once.
+- Optional: `ALLOW_ORIGINS` (comma-separated; Raku's two origins by default), `PLC_DIRECTORY` (https://plc.directory by
+  default), `PORT` (8080).
+
+`SENDME_TICKET` (Round C's setting) is no longer read.
+
 ## What it answers
 
-- `GET /pieces/<sha-256 CID>`: the piece, as `application/octet-stream`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CORS only for `https://raku.lexicographer.space` and `http://127.0.0.1:5180` (`ALLOW_ORIGINS`, comma-separated, to change). Anything it can't give (not paired, not in the list, the holder not answering, the bytes not matching): **404**, and Raku asks the PDS.
-- `GET /`: what it is, how many pieces are paired and held in memory, and how it's connected to the holder (directly or through an iroh relay).
-- A log line per ask, for `fly logs`: the CID's last 8 characters, then `copy` (from memory), `fetched` (from the holder just now), `slow` (no piece within 1 s), `error`, `down` (the holder failed in the last 10 s: not asked), `mismatch`, `unknown` or `unpaired`; the size, the time, the path and the asking origin. `late` lines: a piece given up on at 1 s that arrived afterwards (checked and kept). `holder` lines: each connection, its time, and whether it runs directly or via a relay.
+- `GET /pieces/<sha-256 CID>`: the piece, as `application/octet-stream`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CORS only for `https://raku.lexicographer.space` and `http://127.0.0.1:5180`. Anything it can't give: **404**, and Raku asks the PDS.
+- `GET /`: what it is, each video it read (its record's version, how many pieces carry a BLAKE3 label), how many pieces
+  are held in memory, and how it's connected to the holder (directly or through an iroh relay; whether it's answering).
+- A log line per ask, for `fly logs`: the CID's last 8 characters, then `copy` (from memory), `fetched` (from the
+  holder just now), `slow` (no piece within 1 s), `error`, `down` (the holder isn't answering: not asked),
+  `not-held` (the holder answered but hasn't that piece), `mismatch` (the bytes for that BLAKE3 hash aren't the CID's),
+  `unlabelled` (its `index.json` line has no `blake3`), `unknown` or `loading`; then the size, the time, the path
+  `index.json` gives it and the asking origin. Also: `records` lines (each record read), `holder` lines (connections,
+  directly or via a relay; not answering; the background checks; answering again) and `late` lines (a piece given up on
+  at 1 s that arrived afterwards: checked and kept).
 
 ## How it works
 
-- **Pairing (MX24).** The `sendme` ticket names a collection: every file in the folder, by path and BLAKE3 hash. At start the gateway fetches that list and `index.json` over iroh and pairs them by path (`media/video/segment_0040.m4s` → its sha-256 CID in `index.json` → its BLAKE3 hash in the list). `index.json` itself is paired by the sha-256 CID of its own bytes (the record's `index` blob). If the holder can't be reached at start, it tries again every 10 s.
-- **Memory only (MX26).** A 512 MB machine; Doodle-Oop is about 32 MB. A restart (`fly machine restart`) or Fly's idle stop empties it.
-- **A holder that can't be reached (MX27).** No piece within about 1 s, or an error → a 404 at once (Raku asks the PDS), and the gateway remembers for about 10 s that the holder isn't answering (instant 404s meanwhile), then tries again with a fresh connection (and a fresh iroh endpoint: one that has seen a holder go away waits out iroh's 15 s path timeout before reaching it again). A connection attempt is cut off after 5 s. A piece that arrives after its 404 is still checked and kept.
-- iroh 1.6.0 and iroh-blobs 0.103.1: exactly what `sendme` v0.37.2 uses, so the two speak the same protocol.
+- **The records (B5).** At start it reads each record from its author's PDS (the DID through plc.directory), fetches
+  the `index.json` the record names (from the PDS), checks its sha-256 against the record's CID for it, and takes from
+  `index.json`'s lines each piece's sha-256 CID and BLAKE3 hash (`"blake3"`, hex, B2; written by video-tracks'
+  `make-media.mjs`, or added by its `label-blake3.mjs`). Only pieces the record lists are served. If a record can't be
+  read, it tries again every 10 s.
+- **By what it is, not where it is (B1, B6).** Each piece is asked for by its BLAKE3 hash. No collection, no paths:
+  the holder can keep the files in any folder under any names (the renamed-folder test).
+- **Memory only.** A 512 MB machine; Doodle-Oop is about 32 MB. A restart (`fly machine restart`) or Fly's idle stop
+  empties it.
+- **A holder that isn't answering (MX27, MX28).** No piece within about 1 s, or an error → a 404 at once (Raku asks the
+  PDS), and from then on **every ask gets an instant 404** while a background check asks the holder for one small
+  piece (an init, a few hundred bytes) every 10 s. Only when a check gets it, whole and matching, are pieces asked for
+  again. So a holder going away costs one wait, not one every 10 s (Round C's skips). A connection attempt is cut off
+  after 5 s and each check after 5 s; after a failure the next try uses a fresh iroh endpoint. A holder that answers
+  but lacks one piece (`not-held`) isn't counted as down. A piece that arrives after its 404 is still checked and kept.
+- iroh 1.6.0 and iroh-blobs 0.103.1: exactly what `sendme` v0.37.2 uses, so the two speak the same protocol. Records
+  are read with the HTTP client, TLS and certificate roots iroh already brings (no other crates).
 
 ## The owner's computer: the holder
 
-`sendme` v0.37.2 is in `C:\thunderbird-cafe\tools\sendme` (on the PATH). Start it from `C:\thunderbird-cafe\tools` (it makes a temporary folder where it starts and removes it on Ctrl+C; never start it inside a git repo):
+`sendme` v0.37.2 is in `C:\thunderbird-cafe\tools\sendme` (on the PATH). Start it from `C:\thunderbird-cafe\tools`
+(it makes a temporary folder where it starts and removes it on Ctrl+C; never start it inside a git repo), on any
+folder holding the pieces, for example the renamed copy for the BLAKE3 round's test:
 
 ```
-sendme send C:\thunderbird-cafe\video-tracks\videos\doodle-oop\media --ticket-type id
+sendme send C:\thunderbird-cafe\tools\doodle-oop-renamed --ticket-type id
 ```
 
-With `IROH_SECRET` set (a user environment variable, kept on the computer only) and `--ticket-type id`, the ticket is **the same every run** (the node's id and the folder's hash, nothing else), so the Fly secret is set once. Without `--ticket-type id` the ticket also carries the computer's current addresses, which change each run. It serves while its window is open; Ctrl+C stops it.
+With `IROH_SECRET` set (a user environment variable, kept on the computer only) the node id is the same every run.
+It serves while its window is open; Ctrl+C stops it.
 
 ## Running it
 
 ```
-fly apps create muxl-iroh-gateway
-fly secrets set SENDME_TICKET=blob… --app muxl-iroh-gateway --stage
+fly secrets set HOLDER=blob… RECORDS=at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.video.track/3n3l4rodhakw5 --app muxl-iroh-gateway --stage
+fly secrets unset SENDME_TICKET --app muxl-iroh-gateway --stage
 fly deploy --ha=false
 ```
 
-Fly builds it from the `Dockerfile` (Rust is needed only there). Open https://muxl-iroh-gateway.fly.dev/ to wake it and see it paired.
+Fly builds it from the `Dockerfile` (Rust is needed only there). Open https://muxl-iroh-gateway.fly.dev/ to wake it
+and see the record read.
 
 ## Tests
 
-`cargo test`: the gateway against a real iroh-blobs node serving a small folder as `sendme` stores one (pairing by path, a piece fetched by hash then answered from memory, unknown CIDs and a mismatch, the holder closed and started again), a stand-in holder for the slow case, and the HTTP answers (headers, CORS, 404s, OPTIONS, the home page).
+`cargo test`: a stand-in PDS (the DID document, the record, `index.json`) and a real iroh-blobs node serving the pieces
+under other names (every labelled piece fetched by hash, then from memory; unlabelled, unlisted, wrongly labelled and
+missing pieces; an `index.json` that isn't the record's; the holder closed: one wait, then instant 404s through
+several checks, then back after a check gets through), a stand-in holder for the slow case, `HOLDER` as a node id or
+a ticket, and the HTTP answers (headers, CORS, 404s, OPTIONS, the home page).

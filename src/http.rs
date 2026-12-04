@@ -1,4 +1,4 @@
-//! The HTTP side, the same shape as muxl-pieces-lab's: `/pieces/<cid>` as application/octet-stream, never cached,
+//! The HTTP side (unchanged in 0.2.0), the same shape as muxl-pieces-lab's: `/pieces/<cid>` as application/octet-stream, never cached,
 //! `nosniff`, CORS only for Raku's own origins; `/` says what this is; a log line per ask for `fly logs`.
 
 use std::sync::Arc;

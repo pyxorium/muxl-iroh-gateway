@@ -1,6 +1,7 @@
-# muxl-iroh-gateway: Round C of Raku's mixed-sources lab (claude/muxl-mixed-sources-notes.md, MX20 to MX27).
-# Fetches Doodle-Oop's pieces over iroh from the owner's computer (sendme), keeps them in memory, hands them to Raku
-# over HTTPS. The ticket is a secret: fly secrets set SENDME_TICKET=…  Stops when idle (the copies go with it).
+# muxl-iroh-gateway: the BLAKE3 round of Raku's mixed-sources lab (claude/muxl-blake3-round-notes.md), after Round C.
+# Reads the video records named in RECORDS, then fetches their pieces over iroh by BLAKE3 hash from the holder named in
+# HOLDER (sendme on the owner's computer), keeps them in memory, hands them to Raku over HTTPS. Both are secrets:
+# fly secrets set HOLDER=… RECORDS=…  Stops when idle (the copies go with it).
 
 app = 'muxl-iroh-gateway'
 primary_region = 'sjc'

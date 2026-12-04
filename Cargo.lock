@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "muxl-iroh-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1815,10 +1815,13 @@ dependencies = [
  "iroh-blobs",
  "n0-error",
  "n0-future",
+ "reqwest",
+ "rustls",
  "serde_json",
  "sha2",
  "tokio",
  "tower",
+ "webpki-roots",
 ]
 
 [[package]]

@@ -1,5 +1,12 @@
 # muxl-iroh-gateway
 
+A small server that fetches the pieces of a MUXL video over [iroh](https://www.iroh.computer/), by each piece's BLAKE3
+hash, from whichever computer holds them, and hands them to a web page over HTTPS. It was written for a lab test in
+[Raku](https://raku.lexicographer.space/), a browser for web tiles, and is written up on
+[thunderbird.cafe](https://thunderbird.cafe/blog/). It's an experiment: one holder, pieces kept in memory only, and
+answers only for Raku. Names like `claude/…` and codes like MX28 point to the author's own planning notes, which aren't
+public.
+
 The BLAKE3 round of Raku's mixed-sources lab (`claude/muxl-blake3-round-notes.md`, B1 to B6), after Round C
 (`claude/muxl-mixed-sources-notes.md`, MX20 to MX28). A small Fly app that hands Raku the pieces of a MUXL video over
 HTTPS, exactly as muxl-pieces-lab does, but **holds none of its own**: on the first ask for a piece it fetches it
